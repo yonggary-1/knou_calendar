@@ -43,7 +43,7 @@
     }
     if (!it.due && it.start) {
       const s = kp(it.start);
-      return `${s.m}/${s.d}(${s.wd}) ${s.hm}~${e.hm}`;
+      return `${s.m}/${s.d}(${s.wd}) ${s.hm}~${e.hm}${it.place ? ' · ' + it.place : ''}`;
     }
     if (it.start && kp(it.start).ymd !== e.ymd) {
       const s = kp(it.start);

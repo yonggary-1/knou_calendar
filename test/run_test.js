@@ -20,6 +20,9 @@ const P = KS.schedule.parsePeriod;
 const cases = [
   ['2026.11.09 09:00-11.09 18:00', { range: true, startDate: '2026-11-09', startTime: '09:00', endDate: '2026-11-09', endTime: '18:00' }],
   ['2026.10.13.-10.15. 18:00', { range: true, startDate: '2026-10-13', startTime: '09:00', endDate: '2026-10-15', endTime: '18:00' }],
+  // 1.6.8: 기말시험 일시 (2026-12 대시보드) — 하루 안의 시각만 적힌 꼴
+  ['2026.12.04. 17:30-18:45', { range: true, startDate: '2026-12-04', startTime: '17:30', endDate: '2026-12-04', endTime: '18:45' }],
+  ['2026.12.04.(금) 17:30. ~ 18:45.', { range: true, startDate: '2026-12-04', startTime: '17:30', endDate: '2026-12-04', endTime: '18:45' }],
   ['2026.11.20.-11.30. 18:00', { range: true, startDate: '2026-11-20', endDate: '2026-11-30', endTime: '18:00' }],
   ['2026.10.13 09:00 ~ 2026.10.15 18:00', { range: true, startDate: '2026-10-13', startTime: '09:00', endDate: '2026-10-15', endTime: '18:00' }],
   ['2026.11.09 18:00', { range: false, endDate: '2026-11-09', endTime: '18:00' }],
@@ -110,7 +113,9 @@ d = KS.schedule.diff(KS.schedule.build(empty, settings), existing);
 out(`   과목 0개일 때: 삭제 그룹 ${d.counts.delete} → 팝업에서 별도 확인 필요`);
 
 // 로그아웃 페이지 판정
-const fakeOut = html.replace('"isSigned":162', '"isSigned":163');
+// isSigned가 가리키는 값을 payload 안의 false로 바꿔 본다 (저장한 날마다 번호가 달라서 찾아 쓴다)
+const flat = JSON.parse(KS.nuxt.extractPayloadText(html));
+const fakeOut = html.replace(/"isSigned":\d+/, `"isSigned":${flat.indexOf(false)}`);
 assert.strictEqual(KS.knou.parseDashboardHtml(fakeOut).loggedIn, false);
 assert.strictEqual(KS.knou.parseDashboardHtml('<html><body>login</body></html>').loggedIn, false);
 out('   로그아웃 판정 ✓');
@@ -254,5 +259,32 @@ out('   ✓ 목록 형식 확인');
   assert.ok(bf.groups.some((g) => g.kind === 'mid' && g.events[0].summary.startsWith('[중간평가]')), '하루짜리 시험은 따로');
   assert.ok(!bf.groups.find((g) => g.kind === 'class').events[0].summary.includes('·'), '출석수업 제목 그대로');
   out(`[8] 하루짜리 평가: 같은 날 출석수업에 합침(${same.join(', ') || '없음'}), 날짜가 달라 따로(${diff.join(', ') || '없음'}), 시험형은 따로 ✓`);
+}
+
+// ---- 9. 기말시험 일시·장소 (1.6.8) ----
+//  2026-12 대시보드: timeScheFin "2026.12.04. 17:30-18:45", lectExrmNm "대전/충남지역대학 407호", dgeFin "5차"
+{
+  const fake = { ...r, courses: [{ ...r.courses[0], name: '가상객관식', attendance: { sessions: [] }, mid: null,
+    final: { type: '객관식', period: '2026.12.04. 17:30-18:45', place: '대전/충남지역대학 407호', round: '5차' } }] };
+  const b9 = KS.schedule.build(fake, settings, null);
+  const ev = b9.groups.find((g) => g.kind === 'final').events;
+  assert.strictEqual(ev.length, 1);
+  assert.strictEqual(ev[0].summary, '[기말시험] 가상객관식');
+  assert.strictEqual(ev[0].start.dateTime, '2026-12-04T17:30:00+09:00');
+  assert.strictEqual(ev[0].end.dateTime, '2026-12-04T18:45:00+09:00');
+  assert.strictEqual(ev[0].location, '한국방송통신대학교 대전충남지역대학');
+  assert.ok(ev[0].description.startsWith('시험장: 대전/충남지역대학 407호\n차시: 5차\n과목: 가상객관식'), ev[0].description.slice(0, 60));
+  const ai = b9.agenda.find((i) => i.kind === 'final');
+  assert.strictEqual(ai.detail, '객관식 · 5차');
+  assert.strictEqual(ai.place, '대전충남지역대학 407호');
+  assert.strictEqual(ai.due, false);
+  // 장소가 없는 시험도 그대로
+  const b9b = KS.schedule.build({ ...fake, courses: [{ ...fake.courses[0], final: { type: '객관식', period: '2026.12.04. 17:30-18:45' } }] }, settings, null);
+  const e2 = b9b.groups.find((g) => g.kind === 'final').events[0];
+  assert.ok(!e2.location && e2.description.startsWith('과목: 가상객관식'));
+  // 저장 페이지에 날짜가 공지된 시험형이 있으면 그것도 확인
+  const realExam = r.courses.filter((c) => c.final && /객관식|시험/.test(c.final.type) && KS.schedule.parsePeriod(c.final.period));
+  for (const c of realExam) assert.ok(built.groups.some((g) => g.course === c.name && g.kind === 'final'), c.name + ' 기말시험 일정');
+  out(`[9] 기말시험 "2026.12.04. 17:30-18:45" → 17:30~18:45 일정, 장소·차시 ✓${realExam.length ? ` (저장 페이지: ${realExam.map((c) => c.name).join(', ')})` : ''}`);
 }
 out('설명란 테스트 통과');

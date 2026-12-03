@@ -39,9 +39,14 @@
   const PERIOD_RE =
     /^\s*(\d{4})\.\s*(\d{1,2})\.\s*(\d{1,2})\.?\s*(?:\([^)]*\))?\s*(\d{1,2}:\d{2})?\s*(?:[-~]\s*(?:(\d{4})\.\s*)?(\d{1,2})\.\s*(\d{1,2})\.?\s*(?:\([^)]*\))?\s*(\d{1,2}:\d{2})?)?\s*$/;
 
+  // "2026.12.04. 17:30-18:45"처럼 하루 안의 시각만 적힌 꼴(기말시험 일시, 1.6.8~) → "2026.12.04 17:30-12.04 18:45"로 바꿔 읽는다
+  const SAME_DAY_RE = /^\s*(\d{4})\.\s*(\d{1,2})\.\s*(\d{1,2})\.?\s*(?:\([^)]*\))?\s*(\d{1,2}:\d{2})\.?\s*[-~]\s*(\d{1,2}:\d{2})\.?\s*$/;
+
   function parsePeriod(str, defaultStart = '09:00') {
-    const raw = String(str ?? '').replace(/ /g, ' ').trim();
+    let raw = String(str ?? '').replace(/ /g, ' ').trim();
     if (!raw) return null;
+    const sd = SAME_DAY_RE.exec(raw);
+    if (sd) raw = `${sd[1]}.${sd[2]}.${sd[3]} ${sd[4]}-${sd[2]}.${sd[3]} ${sd[5]}`;
     const m = PERIOD_RE.exec(raw);
     if (!m) return null;
     const y1 = +m[1], mo1 = +m[2], d1 = +m[3];
@@ -189,6 +194,17 @@
     };
   }
 
+  // 기말시험 장소 "대전/충남지역대학 407호" → { text: 원문, location: "한국방송통신대학교 대전충남지역대학", room: "407호" } (1.6.8~)
+  function examRoom(ev, settings) {
+    const text = String(ev?.place || '').replace(/\s+/g, ' ').trim();
+    if (!text) return { text: '', location: '', room: '' };
+    const m = /^(.+?지역대학(?:\s*\([^)]*\))?)\s*(.*)$/.exec(text);
+    const campus = m ? m[1].replace(/\s+\(/, '(') : '';
+    const room = m ? m[2] : '';
+    const location = campus ? resolvePlace('', campus, settings.placeOverrides).location : '';
+    return { text, location: location || text, room };
+  }
+
   function buildEvalGroup(course, kind, ev, settings) {
     if (!ev) return null;
     const p = parsePeriod(ev.period);
@@ -202,8 +218,10 @@
     const events = [];
 
     if (exam) {
+      const room = examRoom(ev, settings);
+      const examDesc = [room.text ? `시험장: ${room.text}` : '', ev.round ? `차시: ${ev.round}` : '', descBase].filter(Boolean).join('\n');
       if (p.range && p.startDate === p.endDate) {
-        events.push({ summary: `[${label}] ${course.name}`, description: descBase, ...timedEvent(p.startDate, p.startTime, p.endDate, p.endTime), colorId: color, reminders: reminders(KS.parseReminders(settings.classReminders)) });
+        events.push({ summary: `[${label}] ${course.name}`, description: examDesc, ...timedEvent(p.startDate, p.startTime, p.endDate, p.endTime), ...(room.location ? { location: room.location } : {}), colorId: color, reminders: reminders(KS.parseReminders(settings.classReminders)) });
       } else if (!p.range && p.hadTime) {
         const e = shiftMinutes(p.startDate, p.endTime, 60);
         events.push({ summary: `[${label}] ${course.name}`, description: descBase, ...timedEvent(p.startDate, p.endTime, e.date, e.time), colorId: color, reminders: reminders(KS.parseReminders(settings.classReminders)) });
@@ -287,10 +305,12 @@
         const link = exam ? 'myknou' : /맞춤형/.test(type) ? 'classAssignment' : 'assignment';
         if (exam) {
           const sameDay = p.range && p.startDate === p.endDate;
+          const room = examRoom(ev, settings);
           items.push({
-            course: c.name, kind, label, detail: type,
+            course: c.name, kind, label, detail: [type, ev.round].filter(Boolean).join(' · '),
             start: sameDay ? kst(p.startDate, p.startTime) : p.range ? kst(p.startDate, p.startTime) : null,
             end: kst(p.endDate, p.endTime), link, due: !sameDay,
+            ...(room.text ? { place: [shortLoc(room.location), room.room].filter(Boolean).join(' ') || room.text } : {}),
           });
         } else {
           items.push({

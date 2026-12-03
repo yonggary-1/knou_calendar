@@ -173,6 +173,11 @@ node test\scope_test.js
 - **캘린더 설명란** (`memo.notesForCalendar`): 연결됨 → Dropbox(15초 제한), 못 읽거나 연결 안 함 → 브라우저 기록, 그것도 없으면 `ks_notes` 캐시.
 - **txt 내보내기** (편집기): `KS.scope.scopeToTxt`로 화면 내용을 만들어 Chromium은 `showSaveFilePicker`, Firefox는 `downloads.download({ saveAs: true })`(빌드가 Firefox manifest에만 `downloads` 권한을 넣음), 둘 다 없으면 `<a download>`로 저장합니다. 파일 이름 `knou_scope_<학기>.txt`, LF.
 
+### 기말시험 (1.6.8)
+
+- 일시: `timeScheFin`. 2026-12 대시보드는 `2026.12.04. 17:30-18:45`처럼 날짜 한 번에 시작·끝 시각을 줍니다. `parsePeriod`가 `SAME_DAY_RE`로 이 꼴을 `2026.12.04 17:30-12.04 18:45`로 바꿔 읽습니다. 공지 전에는 이 칸이 빈칸(`" "`)이라 일정이 만들어지지 않습니다.
+- 장소·차시: `lectExrmNm`("대전/충남지역대학 407호") → `final.place`, `dgeFin`("5차") → `final.round`. DOM 경로에서는 기말평가 칸의 `장소`·`차시`. `examRoom`이 지역대학 부분을 `resolvePlace`로 정식 명칭(`한국방송통신대학교 대전충남지역대학`, 설정의 장소 바꾸기 적용)으로 바꿔 일정 위치에 넣고, 원문은 설명란 첫 줄 `시험장:`에, 차시는 `차시:`에 넣습니다.
+
 ### 하루짜리 평가 (1.6.6 결정)
 
 시험형이 아니면서(`isExamType` 거짓) 제출 기간이 **하루**(`range`이고 `startDate === endDate`)인 평가(`isOneDayTask`, 대개 "출석수업 맞춤형평가")를 이렇게 다룹니다.

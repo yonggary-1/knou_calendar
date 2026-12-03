@@ -29,7 +29,10 @@
         })),
       },
       mid: midType || midPeriod ? { type: midType, period: midPeriod } : null,
-      final: str(row.trenexPrpbTcNm) || str(row.timeScheFin) ? { type: str(row.trenexPrpbTcNm), period: str(row.timeScheFin) } : null,
+      // 기말시험이면 장소(lectExrmNm "대전/충남지역대학 407호")와 차시(dgeFin "5차")도 온다 (2026-12 확인)
+      final: str(row.trenexPrpbTcNm) || str(row.timeScheFin)
+        ? { type: str(row.trenexPrpbTcNm), period: str(row.timeScheFin), place: str(row.lectExrmNm), round: str(row.dgeFin) }
+        : null,
     };
   }
 
@@ -145,7 +148,7 @@
         } else if (head === '중간평가' || head === '기말평가') {
           const get = (l) => pairs.find((p) => p[0] === l)?.[1] || '';
           const period = (get('제출기한') || get('기간') || get('일시')).replace(/\s*~\s*/, ' ~ ').trim();
-          const ev = type || period ? { type: type || '', period } : null;
+          const ev = type || period ? { type: type || '', period, place: get('장소'), round: get('차시') } : null;
           if (head === '중간평가') c.mid = ev; else c.final = ev;
         }
       }
